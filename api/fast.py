@@ -19,7 +19,7 @@ def root():
     """Say hello. Add or change a field here to see CD at work."""
     response = {
         "greeting": "Servus, griaß di!",  # This is a typical Bavarian greeting ;)
-        "timestamp": datetime.now(),
+        #"timestamp": datetime.now(),
     }
 
     return response
