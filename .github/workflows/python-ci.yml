@@ -54,14 +54,24 @@ jobs:
         workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
         service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
 
-    - name: Build the image and deploy it to Cloud Run
+    - name: Set up gcloud
+      uses: google-github-actions/setup-gcloud@v2
+
+    - name: Build the Docker image and push it
+      env:
+        IMAGE: europe-west1-docker.pkg.dev/${{ vars.GCP_PROJECT }}/basic-ci/api:${{ github.sha }}
+      run: |
+        gcloud auth configure-docker europe-west1-docker.pkg.dev --quiet
+        docker build -t "$IMAGE" .
+        docker push "$IMAGE"
+
+    - name: Deploy the new image to Cloud Run
       id: deploy
       uses: google-github-actions/deploy-cloudrun@v2
       with:
         service: basic-ci
         region: europe-west1
-        source: .
-        flags: --allow-unauthenticated
+        image: europe-west1-docker.pkg.dev/${{ vars.GCP_PROJECT }}/basic-ci/api:${{ github.sha }}
 
     - name: Show the URL
       run: echo "Live at ${{ steps.deploy.outputs.url }}" >> "$GITHUB_STEP_SUMMARY"
