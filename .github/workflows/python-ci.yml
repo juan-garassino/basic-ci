@@ -1,4 +1,4 @@
-name: basic CI
+name: CI/CD
 
 on:
   push:
@@ -7,6 +7,7 @@ on:
     branches: [ master, main ]
 
 jobs:
+  # ---------- CI: runs on every push and pull request ----------
   build-and-run-pytest:
 
     runs-on: ubuntu-latest
@@ -30,3 +31,47 @@ jobs:
     # Fourth step: run tests with Pytest
     - name: Run tests
       run: make
+
+  # ---------- CD: runs only on main, and only if the tests passed ----------
+  deploy-to-cloud-run:
+
+    needs: build-and-run-pytest
+    # Skipped until the repository variable GCP_PROJECT is set (see README)
+    if: github.event_name == 'push' && vars.GCP_PROJECT != ''
+
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      id-token: write   # lets GitHub prove who it is to Google Cloud, without a key file
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Log in to Google Cloud
+      uses: google-github-actions/auth@v2
+      with:
+        workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+        service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+    - name: Set up gcloud
+      uses: google-github-actions/setup-gcloud@v2
+
+    - name: Build the Docker image and push it
+      env:
+        IMAGE: europe-west1-docker.pkg.dev/${{ vars.GCP_PROJECT }}/basic-ci/api:${{ github.sha }}
+      run: |
+        gcloud auth configure-docker europe-west1-docker.pkg.dev --quiet
+        docker build -t "$IMAGE" .
+        docker push "$IMAGE"
+
+    - name: Deploy the new image to Cloud Run
+      id: deploy
+      uses: google-github-actions/deploy-cloudrun@v2
+      with:
+        service: basic-ci
+        region: europe-west1
+        image: europe-west1-docker.pkg.dev/${{ vars.GCP_PROJECT }}/basic-ci/api:${{ github.sha }}
+
+    - name: Show the URL
+      run: echo "Live at ${{ steps.deploy.outputs.url }}" >> "$GITHUB_STEP_SUMMARY"
